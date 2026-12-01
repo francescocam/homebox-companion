@@ -34,8 +34,8 @@ patched/vX.Y.Z-crop-resize
 When a new upstream release tag is published:
 
 ```bash
-git fetch upstream --tags
-git checkout -b patched/vNEW-crop-resize vNEW
+git fetch upstream tag vNEW
+git switch -c patched/vNEW-crop-resize vNEW
 git cherry-pick <crop-resize-commit-range>
 ```
 
@@ -122,7 +122,7 @@ external publish. Never read or print `.env`, Docker authentication data, or reg
 
 ```bash
 HBC_LLM_API_KEY=sk-your-key             # Required
-HBC_LLM_MODEL=gpt-5-mini                # Optional (default)
+HBC_LLM_MODEL=gpt-5.6-luna              # Optional (default)
 HBC_LLM_API_BASE=https://...            # Optional, for proxies
 HBC_HOMEBOX_URL=https://demo.homebox.software
 ```
@@ -134,7 +134,7 @@ Demo credentials: `demo@example.com` / `demo`
 ## LLM Policy
 
 - Uses **LiteLLM** for multi-provider support
-- **Officially supported**: `gpt-5-mini`, `gpt-5-nano` only
+- **Officially supported**: `gpt-5.6-luna`, `gpt-5-nano` only
 - Other models: `HBC_LLM_ALLOW_UNSAFE_MODELS=true` (unsupported)
 - Don't suggest alternative models in error messages
 
@@ -156,7 +156,7 @@ Demo credentials: `demo@example.com` / `demo`
 
 ### Frontend Design System
 
-Design tokens are defined in `tailwind.config.js`. **Always use tokens instead of raw values** to maintain consistency.
+Design tokens are defined in `frontend/src/app.css`. **Always use tokens instead of raw values** to maintain consistency.
 
 | Category | ✅ Use This | ❌ Avoid |
 |----------|-------------|----------|
@@ -169,7 +169,7 @@ Design tokens are defined in `tailwind.config.js`. **Always use tokens instead o
 
 **Canvas operations**: Use `CANVAS_COLORS` from `lib/utils/canvas-colors.ts` (synced with Tailwind tokens).
 
-**CSS custom values**: In component `<style>` blocks, use `theme('colors.primary.500')` instead of hard-coded hex values.
+**CSS custom values**: In component `<style>` blocks, use design token variables such as `var(--color-primary-500)`.
 
 ---
 

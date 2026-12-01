@@ -95,9 +95,9 @@ export class CaptureService {
 				...img,
 				additionalFiles: img.additionalFiles?.filter((_, j) => j !== additionalIndex),
 				additionalDataUrls: img.additionalDataUrls?.filter((_, j) => j !== additionalIndex),
-				additionalCropTransforms: img.additionalCropTransforms?.filter(
-					(_, j) => j !== additionalIndex
-				),
+				additionalCropTransforms: img.additionalCropTransforms
+					?.slice(0, additionalIndex)
+					.concat(img.additionalCropTransforms.slice(additionalIndex + 1)),
 			};
 		});
 	}

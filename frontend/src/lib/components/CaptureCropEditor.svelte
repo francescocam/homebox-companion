@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Check, Crop, RotateCcw, RotateCw, Search, Sparkles, X } from 'lucide-svelte';
+	import { modalDialog } from '$lib/actions/dialog';
+	import Check from '@lucide/svelte/icons/check';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import RotateCw from '@lucide/svelte/icons/rotate-cw';
+	import Search from '@lucide/svelte/icons/search';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import X from '@lucide/svelte/icons/x';
 	import Button from './Button.svelte';
 	import { CANVAS_COLORS } from '$lib/utils/canvas-colors';
 	import {
@@ -48,7 +54,6 @@
 	const MAX_SCALE = 5;
 	const MIN_ROTATION = -180;
 	const MAX_ROTATION = 180;
-	const MIN_CROP_SIZE_RATIO = 0.35;
 	const CROP_HANDLE_HIT_SIZE = 34;
 	const CROP_BORDER_HIT_SIZE = 20;
 	let zoomSliderValue = $derived(scaleToSlider(scale));
@@ -65,15 +70,23 @@
 			height: initialSize,
 		};
 
-		requestAnimationFrame(async () => {
+		let disposed = false;
+		const frame = requestAnimationFrame(async () => {
 			ctx = canvas.getContext('2d');
 			try {
-				loadedImage = await loadImageElement(dataUrl);
+				const image = await loadImageElement(dataUrl);
+				if (disposed) return;
+				loadedImage = image;
 				applyAutoSuggestion();
 			} catch (loadError) {
+				if (disposed) return;
 				error = loadError instanceof Error ? loadError.message : 'Could not load image';
 			}
 		});
+		return () => {
+			disposed = true;
+			cancelAnimationFrame(frame);
+		};
 	});
 
 	function scaleToSlider(value: number): number {
@@ -608,8 +621,14 @@
 	}
 </script>
 
-<div
-	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-neutral-950/80 p-4 sm:p-8"
+<dialog
+	use:modalDialog
+	aria-label="Crop Photo"
+	oncancel={(event) => {
+		event.preventDefault();
+		if (!isSaving) onClose();
+	}}
+	class="m-0 max-h-none max-w-none size-full backdrop:bg-transparent fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-neutral-950/80 p-4 sm:p-8"
 >
 	<div
 		class="my-auto w-full max-w-xl rounded-xl border border-neutral-700 bg-neutral-900 shadow-xl sm:my-8"
@@ -624,6 +643,7 @@
 				class="flex min-h-touch min-w-touch items-center justify-center rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
 				onclick={onClose}
 				aria-label="Close crop editor"
+				disabled={isSaving}
 			>
 				<X size={20} strokeWidth={1.5} />
 			</button>
@@ -640,7 +660,7 @@
 				bind:this={canvas}
 				width={canvasSize}
 				height={canvasSize}
-				class="rounded-lg {isMovingCrop ? 'cursor-move' : ''}"
+				class="max-w-full h-auto rounded-lg {isMovingCrop ? 'cursor-move' : ''}"
 				style="touch-action: none; {isResizingCrop && activeResizeHandle
 					? `cursor: ${getCursorForHandle(activeResizeHandle)};`
 					: ''}"
@@ -652,18 +672,20 @@
 				ontouchstart={handleTouchStart}
 				ontouchmove={handleTouchMove}
 				ontouchend={handleTouchEnd}
+				ontouchcancel={handleTouchEnd}
 			></canvas>
 		</div>
 
 		{#if error}
 			<div
 				class="text-error-200 mx-4 mb-3 rounded-lg border border-error-500/30 bg-error-500/10 px-3 py-2 text-body-sm"
+				role="alert"
 			>
 				{error}
 			</div>
 		{/if}
 
-		<div class="space-y-5 border-t border-neutral-700/50 px-4 py-4">
+		<div class="space-y-5 border-t border-neutral-700/50 p-4">
 			<div>
 				<label
 					for="captureZoomSlider"
@@ -695,7 +717,7 @@
 				<div class="flex items-center gap-2">
 					<button
 						type="button"
-						class="flex min-h-touch min-w-touch flex-shrink-0 items-center justify-center rounded-lg bg-neutral-800 p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100"
+						class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg bg-neutral-800 p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100"
 						onclick={rotateLeft90}
 						aria-label="Rotate 90 degrees left"
 						title="-90 degrees"
@@ -714,7 +736,7 @@
 					/>
 					<button
 						type="button"
-						class="flex min-h-touch min-w-touch flex-shrink-0 items-center justify-center rounded-lg bg-neutral-800 p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100"
+						class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg bg-neutral-800 p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100"
 						onclick={rotateRight90}
 						aria-label="Rotate 90 degrees right"
 						title="+90 degrees"
@@ -744,4 +766,4 @@
 			</Button>
 		</div>
 	</div>
-</div>
+</dialog>

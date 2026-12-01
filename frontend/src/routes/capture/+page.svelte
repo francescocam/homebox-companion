@@ -54,7 +54,7 @@
 	let additionalCameraInputs: { [key: number]: HTMLInputElement } = {};
 	let analysisAnimationComplete = $state(false);
 	let isStartingAnalysis = $state(false);
-	let cropTarget = $state<{ imageIndex: number; additionalIndex?: number } | null>(null);
+	let cropTarget = $state<{ imageUrl: string; dataUrl: string; file: File } | null>(null);
 	let scrollTimeout: number | null = null;
 	let disposed = false;
 
@@ -345,35 +345,39 @@
 		workflow.removeAdditionalImage(imageIndex, additionalIndex);
 	}
 
-	function openPrimaryCropEditor(imageIndex: number) {
-		if (isAnalyzing) return;
-		cropTarget = { imageIndex };
-	}
-
-	function openAdditionalCropEditor(imageIndex: number, additionalIndex: number) {
-		if (isAnalyzing) return;
-		cropTarget = { imageIndex, additionalIndex };
+	function openCropEditor(imageIndex: number, additionalIndex?: number) {
+		if (isAnalyzing || isStartingAnalysis) return;
+		const image = images[imageIndex];
+		if (!image) return;
+		const file =
+			additionalIndex === undefined ? image.file : image.additionalFiles?.[additionalIndex];
+		const dataUrl =
+			additionalIndex === undefined ? image.dataUrl : image.additionalDataUrls?.[additionalIndex];
+		if (file && dataUrl) cropTarget = { imageUrl: image.dataUrl, file, dataUrl };
 	}
 
 	async function handleCropSave(result: CropEditorResult) {
-		if (!cropTarget) return;
-
-		const image = images[cropTarget.imageIndex];
-		if (!image) return;
-
+		const target = cropTarget;
+		if (!target || disposed) return;
+		// Pending uploads can insert new photos while the editor is open.
+		const imageIndex = images.findIndex((image) => image.dataUrl === target.imageUrl);
+		const additionalIndex =
+			target.dataUrl === target.imageUrl
+				? undefined
+				: (images[imageIndex]?.additionalDataUrls?.indexOf(target.dataUrl) ?? -1);
+		if (imageIndex === -1 || additionalIndex === -1) {
+			closeCropEditor();
+			return;
+		}
 		const previewUrl = createTrackedObjectUrl(result.file);
+		revokeObjectUrl(target.dataUrl);
 
-		if (cropTarget.additionalIndex === undefined) {
-			revokeObjectUrl(image.dataUrl);
-			workflow.replaceImageFile(cropTarget.imageIndex, result.file, previewUrl, result.transform);
+		if (additionalIndex === undefined) {
+			workflow.replaceImageFile(imageIndex, result.file, previewUrl, result.transform);
 		} else {
-			const additionalUrl = image.additionalDataUrls?.[cropTarget.additionalIndex];
-			if (additionalUrl) {
-				revokeObjectUrl(additionalUrl);
-			}
 			workflow.replaceAdditionalImageFile(
-				cropTarget.imageIndex,
-				cropTarget.additionalIndex,
+				imageIndex,
+				additionalIndex,
 				result.file,
 				previewUrl,
 				result.transform
@@ -385,37 +389,17 @@
 		// session recovery restores the edited primary and additional images.
 		await workflow.persistAsync();
 
-		cropTarget = null;
-		showToast('Cropped photo saved', 'success');
+		if (disposed) return;
+		closeCropEditor();
+		if (workflow.saveState === 'error') {
+			showToast('Photo cropped. The draft could not be saved.', 'warning');
+		} else {
+			showToast('Cropped photo saved', 'success');
+		}
 	}
 
 	function closeCropEditor() {
 		cropTarget = null;
-	}
-
-	function getCropEditorTarget() {
-		if (!cropTarget) return null;
-
-		const image = images[cropTarget.imageIndex];
-		if (!image) return null;
-
-		if (cropTarget.additionalIndex === undefined) {
-			return {
-				file: image.file,
-				dataUrl: image.dataUrl,
-				title: image.file.name,
-			};
-		}
-
-		const additionalFile = image.additionalFiles?.[cropTarget.additionalIndex];
-		const additionalDataUrl = image.additionalDataUrls?.[cropTarget.additionalIndex];
-		if (!additionalFile || !additionalDataUrl) return null;
-
-		return {
-			file: additionalFile,
-			dataUrl: additionalDataUrl,
-			title: additionalFile.name,
-		};
 	}
 
 	// ==========================================================================
@@ -761,7 +745,7 @@
 										type="button"
 										class="min-h-touch min-w-touch rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
 										aria-label="Crop image"
-										onclick={() => openPrimaryCropEditor(index)}
+										onclick={() => openCropEditor(index)}
 										disabled={isAnalyzing || isStartingAnalysis}
 									>
 										<Crop size={20} strokeWidth={1.5} />
@@ -944,7 +928,7 @@
 														type="button"
 														class="absolute left-1 top-1 flex items-center justify-center rounded-full bg-neutral-950/75 [@media(hover:hover)]:opacity-0 focus-visible:opacity-100 transition-all hover:bg-primary-700 group-hover:opacity-100 size-6"
 														aria-label="Crop additional image"
-														onclick={() => openAdditionalCropEditor(index, additionalIndex)}
+														onclick={() => openCropEditor(index, additionalIndex)}
 														disabled={isAnalyzing || isStartingAnalysis}
 													>
 														<Crop class="text-neutral-100" size={14} strokeWidth={2.5} />
@@ -1053,16 +1037,13 @@
 </div>
 
 {#if cropTarget}
-	{@const editorTarget = getCropEditorTarget()}
-	{#if editorTarget}
-		<CaptureCropEditor
-			file={editorTarget.file}
-			dataUrl={editorTarget.dataUrl}
-			title={editorTarget.title}
-			onSave={handleCropSave}
-			onClose={closeCropEditor}
-		/>
-	{/if}
+	<CaptureCropEditor
+		file={cropTarget.file}
+		dataUrl={cropTarget.dataUrl}
+		title={cropTarget.file.name}
+		onSave={handleCropSave}
+		onClose={closeCropEditor}
+	/>
 {/if}
 
 <!-- Sticky Analyze button at bottom - above navigation bar -->
