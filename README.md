@@ -213,6 +213,30 @@ Photo capture uses the mobile file-capture fallback over HTTP. Native live-camer
 
 ## ✨ Features
 
+### Send local photos from Codex
+
+In a local Mac chat, reference the original files and ask Codex to send them to
+Companion. Specify when several photos show the same item. Open the link it
+returns, select a location or resume a Capture draft, then select **Import photos
+from Codex**. The photos are added to Capture for cropping, analysis, and review.
+Unclaimed batches expire after 24 hours or a server restart.
+
+The local MCP server runs with Node.js 24+ and the macOS Keychain. Register it with
+the absolute path to the checkout and your Companion HTTPS origin:
+
+```bash
+codex mcp add homebox-companion-capture -- \
+  "$(command -v node)" "$(pwd)/scripts/codex-capture.mjs" https://your-companion.example
+```
+
+For setup, generate a random 32-byte URL-safe token. Store the token in the Mac's
+Keychain as a generic password with service `homebox-companion.codex-upload` and
+account equal to the HTTPS origin. Give the Companion container a private file
+containing the token's hexadecimal SHA-256 verifier and set
+`HBC_CAPTURE_IMPORT_TOKEN_DIGEST_FILE` to that file's path. The file should be
+readable by the application user with mode `0600`. Keep the token in Keychain.
+Existing Homebox authentication authorizes the browser to claim a batch.
+
 ### AI-Powered Detection
 - Identifies multiple items in a single photo
 - Extracts manufacturer, model, serial number, price when visible

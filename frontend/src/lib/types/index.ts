@@ -108,6 +108,8 @@ export interface CapturedImage {
 	extraInstructions: string;
 	/** Additional images showing the same item from different angles */
 	additionalFiles?: File[];
+	/** Identifies a staged import already added to this draft. */
+	captureImportId?: string;
 	/** Object URLs for displaying additional image previews in UI */
 	additionalDataUrls?: string[];
 	/** Crop/resize transform applied to the primary image */

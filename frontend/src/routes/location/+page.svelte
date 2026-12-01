@@ -11,6 +11,7 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
+	import { pendingCaptureImport } from '$lib/services/captureImport';
 	import { getInitPromise } from '$lib/services/bootstrap';
 	import { createLogger } from '$lib/utils/logger';
 	import { resolveQrUrl } from '$lib/utils/qrUrl';
@@ -71,6 +72,8 @@
 	);
 
 	let isSearching = $derived(searchQuery.trim().length > 0);
+	let hasPendingImport = $state(false);
+	let checkingRecovery = $state(true);
 
 	// Reload locations when session is restored after expiry
 	// Use a simple variable to track previous state (not reactive, just storage)
@@ -94,6 +97,7 @@
 		await getInitPromise();
 
 		if (!routeGuards.location()) return;
+		hasPendingImport = Boolean(pendingCaptureImport());
 
 		// Check for recoverable session
 		try {
@@ -103,6 +107,8 @@
 			}
 		} catch (err) {
 			log.warn('Failed to check for recoverable session:', err);
+		} finally {
+			checkingRecovery = false;
 		}
 
 		await locationNavigator.loadTree();
@@ -152,6 +158,11 @@
 	}
 
 	function continueToCapture() {
+		if (hasPendingImport && checkingRecovery) return;
+		if (hasPendingImport && hasRecovery) {
+			showToast('Resume or finish the previous scan before importing photos.', 'warning');
+			return;
+		}
 		if (!locationStore.selected) {
 			showToast('Please select a location', 'warning');
 			return;
@@ -316,7 +327,13 @@
 		<h2 class="mb-1 text-h2 text-neutral-100">Select Location</h2>
 		<p class="mb-6 text-body-sm text-neutral-400">Choose where your items will be stored</p>
 
-		{#if hasRecovery && recoverySummary && !locationStore.selected}
+		{#if hasPendingImport}
+			<p class="mb-4 text-body-sm text-primary-300">
+				Photos from Codex are ready to import in Capture.
+			</p>
+		{/if}
+
+		{#if hasRecovery && recoverySummary && (!locationStore.selected || hasPendingImport)}
 			<RecoveryBanner
 				summary={recoverySummary}
 				onResume={handleResumeSession}

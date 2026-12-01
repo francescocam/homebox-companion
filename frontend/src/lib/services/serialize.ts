@@ -44,6 +44,7 @@ export interface StoredImage {
 	additionalMimeTypes?: string[];
 	cropTransform?: CaptureImageTransform;
 	additionalCropTransforms?: (CaptureImageTransform | undefined)[];
+	captureImportId?: string;
 	/** Custom asset ID from pre-printed QR codes */
 	assetId?: string | null;
 }
@@ -258,6 +259,7 @@ export async function serializeImage(img: CapturedImage): Promise<StoredImage> {
 		additionalMimeTypes,
 		cropTransform: serializeCaptureTransform(img.cropTransform),
 		additionalCropTransforms: img.additionalCropTransforms?.map(serializeCaptureTransform),
+		captureImportId: img.captureImportId,
 		assetId: img.assetId,
 	};
 }
@@ -343,6 +345,7 @@ export async function deserializeImage(stored: StoredImage): Promise<CapturedIma
 		additionalDataUrls,
 		cropTransform: stored.cropTransform,
 		additionalCropTransforms: stored.additionalCropTransforms,
+		captureImportId: stored.captureImportId,
 		assetId: stored.assetId,
 	};
 }

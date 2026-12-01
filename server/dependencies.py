@@ -12,9 +12,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated
 
 import httpx
-from fastapi import Depends, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, Header, HTTPException, Request
 from loguru import logger
 from pydantic import SecretStr
+from starlette.datastructures import UploadFile
 
 from homebox_companion import HomeboxAuthError, HomeboxClient, HomeboxGateway, settings
 from homebox_companion.core.config import Settings

@@ -128,6 +128,7 @@ class Settings(BaseSettings):
     # Capture limits (frontend-enforced, configurable for users who want to risk larger sessions)
     capture_max_images: int = 30  # Max images per capture session
     capture_max_file_size_mb: int = 10  # Max file size per image in MB
+    capture_import_token_digest_file: str | None = None  # SHA-256 verifier for the optional upload-only credential
 
     # Rate limiting configuration (prevents hitting OpenAI API limits)
     # Default values are 80% of Tier 1 limits for safety margin

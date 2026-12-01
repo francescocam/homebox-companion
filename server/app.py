@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from importlib.metadata import PackageNotFoundError, version
 
 import httpx
@@ -33,6 +33,7 @@ from .middleware import (
     SecurityHeadersMiddleware,
     request_id_var,
 )
+from .services.capture_imports import CaptureImports
 
 # GitHub version check cache with async lock for thread safety within a single worker.
 # NOTE: This cache is per-worker. When running with multiple workers (e.g., uvicorn --workers N),
@@ -305,16 +306,25 @@ async def lifespan(app: FastAPI):
     # The session store belongs to this app lifespan. The shared tool registry
     # and schema cache are initialized lazily by ToolExecutorHolder.
 
-    yield
+    async def expire_capture_imports() -> None:
+        while True:
+            await asyncio.sleep(60)
+            app.state.capture_imports.expire()
 
-    # Cleanup
-    logger.info("Shutting down Homebox Companion API")
-
-    # Reset holders (executor and session store don't need async cleanup)
-    tool_executor_holder.reset()
-    await client.aclose()
-    client_holder.reset_if(client)
-    logger.info("Shutdown complete")
+    expiry = asyncio.create_task(expire_capture_imports()) if app_settings.capture_import_token_digest_file else None
+    try:
+        yield
+    finally:
+        if expiry:
+            expiry.cancel()
+            with suppress(asyncio.CancelledError):
+                await expiry
+        app.state.capture_imports.batches.clear()
+        logger.info("Shutting down Homebox Companion API")
+        tool_executor_holder.reset()
+        await client.aclose()
+        client_holder.reset_if(client)
+        logger.info("Shutdown complete")
 
 
 def create_app(app_settings: Settings | None = None, *, static_directory: str | None = None) -> FastAPI:
@@ -330,6 +340,7 @@ def create_app(app_settings: Settings | None = None, *, static_directory: str | 
     )
     app.state.settings = app_settings or settings
     app.state.homebox_identities = {}
+    app.state.capture_imports = CaptureImports()
     resolved_settings = app.state.settings
     from homebox_companion.core.redaction import register_secrets
 

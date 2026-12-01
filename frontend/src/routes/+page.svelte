@@ -9,6 +9,7 @@
 	import { showToast, setLoading } from '$lib/stores/ui.svelte';
 	import { authLogger as log } from '$lib/utils/logger';
 	import { completeLegacyLogin, getInitPromise } from '$lib/services/bootstrap';
+	import { rememberCaptureImport } from '$lib/services/captureImport';
 	import Button from '$lib/components/Button.svelte';
 	import { onMount } from 'svelte';
 
@@ -20,6 +21,7 @@
 
 	// Redirect if already authenticated, or auto-fill explicit demo-mode credentials
 	onMount(async () => {
+		rememberCaptureImport(window.location.hash);
 		try {
 			// Wait for auth initialization to complete to avoid race conditions
 			// where we check isAuthenticated before initializeAuth clears expired tokens

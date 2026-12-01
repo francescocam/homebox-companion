@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -14,7 +14,14 @@
 	import { getInitPromise } from '$lib/services/bootstrap';
 	import { createLogger } from '$lib/utils/logger';
 	import { getConfig } from '$lib/api/settings';
+	import { ApiError } from '$lib/api/client';
 	import { validateCaptureImage } from '$lib/utils/validateCaptureImage';
+	import {
+		completeCaptureImport,
+		forgetCaptureImport,
+		loadCaptureImport,
+		pendingCaptureImport,
+	} from '$lib/services/captureImport';
 	import { captureSessionScope } from '$lib/services/scanPersistence';
 	import Button from '$lib/components/Button.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
@@ -55,6 +62,9 @@
 	let analysisAnimationComplete = $state(false);
 	let isStartingAnalysis = $state(false);
 	let cropTarget = $state<{ imageUrl: string; dataUrl: string; file: File } | null>(null);
+	let importKey = $state<string | null>(null);
+	let isImporting = $state(false);
+	let importController: AbortController | null = null;
 	let scrollTimeout: number | null = null;
 	let disposed = false;
 
@@ -159,6 +169,7 @@
 
 		if (disposed || !routeGuards.capture()) return;
 		reviewPreview = workflow.state.status === 'reviewing';
+		importKey = pendingCaptureImport();
 
 		// Load capture limits from config
 		try {
@@ -188,6 +199,7 @@
 	});
 
 	onDestroy(() => {
+		importController?.abort();
 		disposed = true;
 		clearScrollTimeout();
 	});
@@ -270,6 +282,73 @@
 		const files = Array.from(input.files ?? []);
 		input.value = '';
 		void acceptFiles(files);
+	}
+
+	async function importCodexPhotos() {
+		const key = importKey;
+		if (!key || isImporting || isStartingAnalysis || status !== 'capturing') return;
+
+		const scope = JSON.stringify(captureSessionScope());
+		const locationId = workflow.state.locationId;
+		const isCurrent = () =>
+			!disposed &&
+			scope !== 'null' &&
+			scope === JSON.stringify(captureSessionScope()) &&
+			locationId === workflow.state.locationId &&
+			workflow.state.status === 'capturing';
+		const controller = new AbortController();
+		importController = controller;
+		isImporting = true;
+		try {
+			if (!images.some((image) => image.captureImportId === key)) {
+				const groups = await loadCaptureImport(
+					key,
+					maxImages - totalImageCount,
+					maxFileSizeMb,
+					controller.signal
+				);
+				if (!isCurrent()) return;
+				if (totalImageCount + groups.flat().length > maxImages) {
+					throw new Error('This import exceeds the remaining photo limit for this capture.');
+				}
+				for (const [file, ...additionalFiles] of groups.reverse()) {
+					workflow.addImage({
+						file,
+						dataUrl: createTrackedObjectUrl(file),
+						additionalFiles,
+						additionalDataUrls: additionalFiles.map(createTrackedObjectUrl),
+						captureImportId: key,
+						separateItems: false,
+						extraInstructions: '',
+					});
+				}
+				expandedImages.clear();
+			}
+			await tick();
+			await workflow.persistAsync();
+			if (!isCurrent()) return;
+			if (workflow.saveState !== 'saved') {
+				throw new Error('Photos are in Capture. Retry the import to save the draft.');
+			}
+			forgetCaptureImport(key);
+			importKey = null;
+			showToast('Photos imported from Codex', 'success');
+			await completeCaptureImport(key).catch(() => {
+				// The staged copy expires automatically if acknowledgement fails.
+			});
+		} catch (error) {
+			if (!isCurrent()) return;
+			if (error instanceof ApiError && error.status === 404) {
+				forgetCaptureImport(key);
+				importKey = null;
+				showToast('This import is unavailable. Send the photos from Codex again.', 'warning');
+			} else {
+				showToast(error instanceof Error ? error.message : 'Could not import photos.', 'error');
+			}
+		} finally {
+			importController = null;
+			isImporting = false;
+		}
 	}
 
 	function handleAdditionalImageSelect(imageIndex: number, e: Event) {
@@ -427,7 +506,7 @@
 		log.info('Analyze button clicked');
 
 		// Prevent double-clicks
-		if (isStartingAnalysis || isAnalyzing) {
+		if (isStartingAnalysis || isAnalyzing || isImporting) {
 			log.debug('Analysis already starting or in progress, ignoring click');
 			return;
 		}
@@ -521,6 +600,18 @@
 		</div>
 	{:else}
 		<p class="mb-6 text-body-sm text-neutral-400">Add photos and configure detection options</p>
+
+		{#if importKey && status === 'capturing'}
+			<div class="mb-4">
+				<Button
+					variant="secondary"
+					onclick={importCodexPhotos}
+					disabled={isImporting || isStartingAnalysis}
+				>
+					{isImporting ? 'Importing photos…' : 'Import photos from Codex'}
+				</Button>
+			</div>
+		{/if}
 
 		<!-- Current location display -->
 		{#if locationPath}
@@ -1065,7 +1156,7 @@
 			<Button
 				variant="primary"
 				full
-				disabled={images.length === 0 || isStartingAnalysis}
+				disabled={images.length === 0 || isStartingAnalysis || isImporting}
 				onclick={startAnalysis}
 			>
 				{#if isStartingAnalysis}
